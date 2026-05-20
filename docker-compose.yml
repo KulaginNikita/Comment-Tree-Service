@@ -1,0 +1,36 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./web:/app/web:ro
+    environment:
+      APP_HTTP_PORT: "8080"
+      APP_POSTGRES_DSN: "postgres://commenttree:commenttree@postgres:5432/commenttree?sslmode=disable"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: commenttree
+      POSTGRES_PASSWORD: commenttree
+      POSTGRES_DB: commenttree
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/00001_init.sql:/docker-entrypoint-initdb.d/00001_init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commenttree -d commenttree"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
