@@ -1,17 +1,21 @@
 package http
 
-import "github.com/wb-go/wbf/ginext"
+import (
+	"time"
 
-func NewRouter(handler *Handler) *ginext.Engine {
+	"github.com/wb-go/wbf/ginext"
+)
+
+func NewRouter(handler *Handler, responseTimeout time.Duration, readiness ReadinessProbe) *ginext.Engine {
 	engine := ginext.New("release")
-	engine.Use(ginext.Logger(), ginext.Recovery())
+	engine.Use(ginext.Logger(), ginext.Recovery(), timeoutMiddleware(responseTimeout))
 
 	engine.GET("/", func(c *ginext.Context) {
 		c.File("web/index.html")
 	})
-	engine.GET("/healthz", func(c *ginext.Context) {
-		c.String(200, "ok")
-	})
+	engine.GET("/healthz", liveProbe)
+	engine.GET("/livez", liveProbe)
+	engine.GET("/readyz", readyProbe(readiness))
 
 	engine.POST("/comments", handler.Create)
 	engine.GET("/comments", handler.Tree)

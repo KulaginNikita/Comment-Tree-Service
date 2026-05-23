@@ -27,6 +27,7 @@ type HTTPConfig struct {
 	ReadTimeout       time.Duration
 	WriteTimeout      time.Duration
 	IdleTimeout       time.Duration
+	ResponseTimeout   time.Duration
 	ShutdownTimeout   time.Duration
 }
 
@@ -63,6 +64,7 @@ func Load() (*Config, error) {
 			ReadTimeout:       durationEnv("APP_HTTP_READ_TIMEOUT", 10*time.Second),
 			WriteTimeout:      durationEnv("APP_HTTP_WRITE_TIMEOUT", 10*time.Second),
 			IdleTimeout:       durationEnv("APP_HTTP_IDLE_TIMEOUT", 60*time.Second),
+			ResponseTimeout:   durationEnv("APP_HTTP_RESPONSE_TIMEOUT", 5*time.Second),
 			ShutdownTimeout:   durationEnv("APP_HTTP_SHUTDOWN_TIMEOUT", 10*time.Second),
 		},
 		Migration: MigrationConfig{

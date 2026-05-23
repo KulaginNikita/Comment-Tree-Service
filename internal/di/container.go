@@ -2,6 +2,7 @@ package di
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -122,5 +123,21 @@ func (c *Container) initServices() {
 
 func (c *Container) initHTTP() {
 	c.Handler = httpapi.NewHandler(c.Service, c.Logger)
-	c.Router = httpapi.NewRouter(c.Handler)
+	c.Router = httpapi.NewRouter(c.Handler, c.Config.HTTP.ResponseTimeout, c.readiness)
+}
+
+func (c *Container) readiness(ctx context.Context) error {
+	if err := c.Postgres.Ping(ctx); err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	if c.Redis != nil {
+		if err := c.Redis.Ping(ctx); err != nil {
+			return fmt.Errorf("redis: %w", err)
+		}
+		return nil
+	}
+	if c.Config.Redis.Address != "" {
+		return errors.New("redis: not initialized")
+	}
+	return nil
 }
