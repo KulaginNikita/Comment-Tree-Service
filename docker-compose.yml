@@ -8,11 +8,23 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - ./web:/app/web:ro
     environment:
+      APP_NAME: "comment-tree"
+      APP_ENV: "local"
       APP_HTTP_PORT: "8080"
+      APP_HTTP_READ_HEADER_TIMEOUT: "5s"
+      APP_HTTP_READ_TIMEOUT: "10s"
+      APP_HTTP_WRITE_TIMEOUT: "10s"
+      APP_HTTP_IDLE_TIMEOUT: "60s"
+      APP_HTTP_SHUTDOWN_TIMEOUT: "10s"
+      APP_MIGRATION_DIR: "migrations"
       APP_POSTGRES_DSN: "postgres://commenttree:commenttree@postgres:5432/commenttree?sslmode=disable"
+      APP_REDIS_ADDRESS: "redis:6379"
+      APP_REDIS_TTL_SECONDS: "300"
     restart: unless-stopped
 
   postgres:
@@ -25,12 +37,19 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./migrations/00001_init.sql:/docker-entrypoint-initdb.d/00001_init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U commenttree -d commenttree"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
 volumes:
   postgres_data:
+  redis_data:

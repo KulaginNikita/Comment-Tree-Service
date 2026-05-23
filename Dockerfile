@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine AS builder
+FROM golang:1.25.7-alpine AS builder
 
 WORKDIR /build
 
@@ -14,11 +14,9 @@ RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 
 COPY --from=builder /build/commenttree .
-COPY --from=builder /build/config/config.yml ./config/config.yml
 COPY --from=builder /build/web ./web
 COPY --from=builder /build/migrations ./migrations
 
 EXPOSE 8080
 
-CMD ["./commenttree", "--config", "config/config.yml"]
-
+CMD ["./commenttree"]

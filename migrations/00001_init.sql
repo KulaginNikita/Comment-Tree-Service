@@ -1,3 +1,5 @@
+-- +goose Up
+-- +goose StatementBegin
 CREATE TABLE IF NOT EXISTS comments (
     id            BIGSERIAL PRIMARY KEY,
     parent_id     BIGINT REFERENCES comments(id) ON DELETE CASCADE,
@@ -28,4 +30,11 @@ CREATE TRIGGER trg_comments_updated_at
 BEFORE UPDATE ON comments
 FOR EACH ROW
 EXECUTE FUNCTION set_comments_updated_at();
+-- +goose StatementEnd
 
+-- +goose Down
+-- +goose StatementBegin
+DROP TRIGGER IF EXISTS trg_comments_updated_at ON comments;
+DROP FUNCTION IF EXISTS set_comments_updated_at();
+DROP TABLE IF EXISTS comments;
+-- +goose StatementEnd

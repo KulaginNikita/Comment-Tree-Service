@@ -3,8 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wb-go/wbf/logger"
 
@@ -27,6 +30,13 @@ type CommentRepository interface {
 	Search(ctx context.Context, query string, params domain.PageParams) ([]domain.Comment, int, error)
 }
 
+type CommentCache interface {
+	GetTree(ctx context.Context, key string) ([]*domain.CommentNode, error)
+	SetTree(ctx context.Context, key string, tree []*domain.CommentNode) error
+	GetSearch(ctx context.Context, key string) (*domain.SearchResult, error)
+	SetSearch(ctx context.Context, key string, result *domain.SearchResult) error
+}
+
 type CreateInput struct {
 	ParentID *int64
 	Author   string
@@ -34,12 +44,16 @@ type CreateInput struct {
 }
 
 type CommentService struct {
-	repo   CommentRepository
-	logger logger.Logger
+	repo         CommentRepository
+	cache        CommentCache
+	cacheVersion atomic.Uint64
+	logger       logger.Logger
 }
 
-func NewCommentService(repo CommentRepository, log logger.Logger) *CommentService {
-	return &CommentService{repo: repo, logger: log}
+func NewCommentService(repo CommentRepository, cache CommentCache, log logger.Logger) *CommentService {
+	s := &CommentService{repo: repo, cache: cache, logger: log}
+	s.cacheVersion.Store(1)
+	return s
 }
 
 func (s *CommentService) Create(ctx context.Context, in CreateInput) (*domain.Comment, error) {
@@ -70,6 +84,7 @@ func (s *CommentService) Create(ctx context.Context, in CreateInput) (*domain.Co
 	if err := s.repo.Create(ctx, comment); err != nil {
 		return nil, err
 	}
+	s.invalidateCache()
 	return comment, nil
 }
 
@@ -79,17 +94,34 @@ func (s *CommentService) Tree(ctx context.Context, parentID *int64, params domai
 		return nil, err
 	}
 
+	cacheKey := s.treeCacheKey(parentID, params)
+	if s.cache != nil {
+		if tree, err := s.cache.GetTree(ctx, cacheKey); err == nil && tree != nil {
+			return tree, nil
+		}
+	}
+
 	comments, err := s.repo.ListTree(ctx, parentID, params)
 	if err != nil {
 		return nil, err
 	}
 	tree := buildTree(comments)
 	sortTree(tree, params)
+
+	if s.cache != nil {
+		if err := s.cache.SetTree(ctx, cacheKey, tree); err != nil {
+			s.logger.Warn("failed to cache comment tree", "error", err)
+		}
+	}
 	return tree, nil
 }
 
 func (s *CommentService) Delete(ctx context.Context, id int64) error {
-	return s.repo.DeleteSubtree(ctx, id)
+	if err := s.repo.DeleteSubtree(ctx, id); err != nil {
+		return err
+	}
+	s.invalidateCache()
+	return nil
 }
 
 func (s *CommentService) Search(ctx context.Context, query string, params domain.PageParams) (*domain.SearchResult, error) {
@@ -103,17 +135,62 @@ func (s *CommentService) Search(ctx context.Context, query string, params domain
 		return nil, err
 	}
 
+	cacheKey := s.searchCacheKey(query, params)
+	if s.cache != nil {
+		if result, err := s.cache.GetSearch(ctx, cacheKey); err == nil && result != nil {
+			return result, nil
+		}
+	}
+
 	items, total, err := s.repo.Search(ctx, query, params)
 	if err != nil {
 		return nil, err
 	}
 
-	return &domain.SearchResult{
+	result := &domain.SearchResult{
 		Items: items,
 		Total: total,
 		Page:  params.Page,
 		Limit: params.Limit,
-	}, nil
+	}
+
+	if s.cache != nil {
+		if err := s.cache.SetSearch(ctx, cacheKey, result); err != nil {
+			s.logger.Warn("failed to cache comment search", "error", err)
+		}
+	}
+
+	return result, nil
+}
+
+func (s *CommentService) invalidateCache() {
+	s.cacheVersion.Add(1)
+}
+
+func (s *CommentService) treeCacheKey(parentID *int64, params domain.PageParams) string {
+	parent := "root"
+	if parentID != nil {
+		parent = strconv.FormatInt(*parentID, 10)
+	}
+	return fmt.Sprintf("comment_tree:v%d:tree:%s:%d:%d:%s:%s",
+		s.cacheVersion.Load(),
+		parent,
+		params.Page,
+		params.Limit,
+		params.Sort,
+		params.Order,
+	)
+}
+
+func (s *CommentService) searchCacheKey(query string, params domain.PageParams) string {
+	return fmt.Sprintf("comment_tree:v%d:search:%s:%d:%d:%s:%s",
+		s.cacheVersion.Load(),
+		query,
+		params.Page,
+		params.Limit,
+		params.Sort,
+		params.Order,
+	)
 }
 
 func normalizePageParams(params domain.PageParams) (domain.PageParams, error) {

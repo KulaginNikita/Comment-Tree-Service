@@ -12,8 +12,9 @@ import (
 )
 
 type fakeRepo struct {
-	nextID  int64
-	records map[int64]domain.Comment
+	nextID        int64
+	listTreeCalls int
+	records       map[int64]domain.Comment
 }
 
 func newFakeRepo() *fakeRepo {
@@ -42,6 +43,7 @@ func (r *fakeRepo) GetByID(_ context.Context, id int64) (*domain.Comment, error)
 }
 
 func (r *fakeRepo) ListTree(context.Context, *int64, domain.PageParams) ([]domain.Comment, error) {
+	r.listTreeCalls++
 	out := make([]domain.Comment, 0, len(r.records))
 	for _, comment := range r.records {
 		out = append(out, comment)
@@ -61,9 +63,38 @@ func (r *fakeRepo) Search(context.Context, string, domain.PageParams) ([]domain.
 	return nil, 0, nil
 }
 
+type fakeCache struct {
+	trees map[string][]*domain.CommentNode
+}
+
+func newFakeCache() *fakeCache {
+	return &fakeCache{trees: make(map[string][]*domain.CommentNode)}
+}
+
+func (c *fakeCache) GetTree(_ context.Context, key string) ([]*domain.CommentNode, error) {
+	tree, ok := c.trees[key]
+	if !ok {
+		return nil, domain.ErrCommentNotFound
+	}
+	return tree, nil
+}
+
+func (c *fakeCache) SetTree(_ context.Context, key string, tree []*domain.CommentNode) error {
+	c.trees[key] = tree
+	return nil
+}
+
+func (c *fakeCache) GetSearch(context.Context, string) (*domain.SearchResult, error) {
+	return nil, domain.ErrCommentNotFound
+}
+
+func (c *fakeCache) SetSearch(context.Context, string, *domain.SearchResult) error {
+	return nil
+}
+
 func TestCreateRootAndReply(t *testing.T) {
 	repo := newFakeRepo()
-	svc := NewCommentService(repo, nopLogger{})
+	svc := NewCommentService(repo, nil, nopLogger{})
 
 	root, err := svc.Create(context.Background(), CreateInput{Author: "Nikita", Body: "Root"})
 	if err != nil {
@@ -83,9 +114,39 @@ func TestCreateRootAndReply(t *testing.T) {
 	}
 }
 
+func TestTreeUsesCacheAndCreateInvalidatesIt(t *testing.T) {
+	repo := newFakeRepo()
+	cache := newFakeCache()
+	svc := NewCommentService(repo, cache, nopLogger{})
+
+	if _, err := svc.Create(context.Background(), CreateInput{Author: "Nikita", Body: "Root"}); err != nil {
+		t.Fatalf("create root: %v", err)
+	}
+
+	if _, err := svc.Tree(context.Background(), nil, domain.PageParams{}); err != nil {
+		t.Fatalf("first tree: %v", err)
+	}
+	if _, err := svc.Tree(context.Background(), nil, domain.PageParams{}); err != nil {
+		t.Fatalf("second tree: %v", err)
+	}
+	if repo.listTreeCalls != 1 {
+		t.Fatalf("ListTree calls before invalidation = %d, want 1", repo.listTreeCalls)
+	}
+
+	if _, err := svc.Create(context.Background(), CreateInput{Author: "Alex", Body: "Reply"}); err != nil {
+		t.Fatalf("create second comment: %v", err)
+	}
+	if _, err := svc.Tree(context.Background(), nil, domain.PageParams{}); err != nil {
+		t.Fatalf("tree after invalidation: %v", err)
+	}
+	if repo.listTreeCalls != 2 {
+		t.Fatalf("ListTree calls after invalidation = %d, want 2", repo.listTreeCalls)
+	}
+}
+
 func TestCreateRejectsMissingParent(t *testing.T) {
 	repo := newFakeRepo()
-	svc := NewCommentService(repo, nopLogger{})
+	svc := NewCommentService(repo, nil, nopLogger{})
 	missingID := int64(404)
 
 	_, err := svc.Create(context.Background(), CreateInput{

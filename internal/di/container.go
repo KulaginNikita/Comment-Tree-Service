@@ -4,14 +4,19 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	pgxdriver "github.com/wb-go/wbf/dbpg/pgx-driver"
 	"github.com/wb-go/wbf/ginext"
 	"github.com/wb-go/wbf/logger"
+	wbfredis "github.com/wb-go/wbf/redis"
 	"go.uber.org/zap"
 
 	httpapi "github.com/KulaginNikita/comment-tree/internal/api/http"
 	"github.com/KulaginNikita/comment-tree/internal/config"
+	"github.com/KulaginNikita/comment-tree/internal/migrator"
 	pgrepo "github.com/KulaginNikita/comment-tree/internal/repository/postgres"
+	rediscache "github.com/KulaginNikita/comment-tree/internal/repository/redis"
 	"github.com/KulaginNikita/comment-tree/internal/service"
 	"github.com/KulaginNikita/comment-tree/pkg/closer"
 )
@@ -22,7 +27,9 @@ type Container struct {
 	ZapLogger *zap.Logger
 	Closer    *closer.Closer
 	Postgres  *pgxdriver.Postgres
+	Redis     *wbfredis.Client
 	Repo      *pgrepo.CommentRepository
+	Cache     *rediscache.CommentCache
 	Service   *service.CommentService
 	Handler   *httpapi.Handler
 	Router    *ginext.Engine
@@ -39,6 +46,7 @@ func NewContainer(ctx context.Context, cfg *config.Config, log logger.Logger, za
 	if err := c.initPostgres(ctx); err != nil {
 		return nil, fmt.Errorf("init postgres: %w", err)
 	}
+	c.initRedis()
 	c.initRepositories()
 	c.initServices()
 	c.initHTTP()
@@ -47,6 +55,10 @@ func NewContainer(ctx context.Context, cfg *config.Config, log logger.Logger, za
 }
 
 func (c *Container) initPostgres(_ context.Context) error {
+	if err := c.runMigrations(); err != nil {
+		return err
+	}
+
 	pg, err := pgxdriver.New(
 		c.Config.Postgres.DSN,
 		c.Logger,
@@ -65,12 +77,47 @@ func (c *Container) initPostgres(_ context.Context) error {
 	return nil
 }
 
+func (c *Container) runMigrations() error {
+	pgCfg, err := pgxpool.ParseConfig(c.Config.Postgres.DSN)
+	if err != nil {
+		return fmt.Errorf("parse postgres config: %w", err)
+	}
+
+	sqlDB := stdlib.OpenDB(*pgCfg.ConnConfig)
+	defer sqlDB.Close()
+
+	if err := migrator.NewMigrator(sqlDB, c.Config.Migration.Dir).Up(); err != nil {
+		return fmt.Errorf("run migrations: %w", err)
+	}
+	return nil
+}
+
+func (c *Container) initRedis() {
+	if c.Config.Redis.Address == "" {
+		c.Logger.Info("redis not configured, cache disabled")
+		return
+	}
+
+	client := wbfredis.New(c.Config.Redis.Address, c.Config.Redis.Password, c.Config.Redis.DB)
+	c.Redis = client
+	c.Closer.Add("redis", func(_ context.Context) error {
+		return client.Close()
+	})
+}
+
 func (c *Container) initRepositories() {
 	c.Repo = pgrepo.NewCommentRepository(c.Postgres)
+	if c.Redis != nil {
+		c.Cache = rediscache.NewCommentCache(c.Redis, c.Config.Redis.TTL)
+	}
 }
 
 func (c *Container) initServices() {
-	c.Service = service.NewCommentService(c.Repo, c.Logger)
+	var cache service.CommentCache
+	if c.Cache != nil {
+		cache = c.Cache
+	}
+	c.Service = service.NewCommentService(c.Repo, cache, c.Logger)
 }
 
 func (c *Container) initHTTP() {

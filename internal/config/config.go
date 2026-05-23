@@ -2,67 +2,135 @@ package config
 
 import (
 	"fmt"
-
-	wbfconfig "github.com/wb-go/wbf/config"
+	"os"
+	"strconv"
+	"time"
 )
 
 type Config struct {
-	App      AppConfig      `mapstructure:"app"`
-	HTTP     HTTPConfig     `mapstructure:"http"`
-	Postgres PostgresConfig `mapstructure:"postgres"`
-	Logger   LoggerConfig   `mapstructure:"logger"`
+	App       AppConfig
+	HTTP      HTTPConfig
+	Migration MigrationConfig
+	Postgres  PostgresConfig
+	Redis     RedisConfig
+	Logger    LoggerConfig
 }
 
 type AppConfig struct {
-	Name string `mapstructure:"name"`
-	Env  string `mapstructure:"env"`
+	Name string
+	Env  string
 }
 
 type HTTPConfig struct {
-	Port string `mapstructure:"port"`
+	Port              string
+	ReadHeaderTimeout time.Duration
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	IdleTimeout       time.Duration
+	ShutdownTimeout   time.Duration
+}
+
+type MigrationConfig struct {
+	Dir string
 }
 
 type PostgresConfig struct {
-	DSN         string `mapstructure:"dsn"`
-	MaxPoolSize int32  `mapstructure:"max_pool_size"`
+	DSN         string
+	MaxPoolSize int32
+}
+
+type RedisConfig struct {
+	Address  string
+	Password string
+	DB       int
+	TTL      int
 }
 
 type LoggerConfig struct {
-	Level  string `mapstructure:"level"`
-	Format string `mapstructure:"format"`
+	Level  string
+	Format string
 }
 
-func Load(path string) (*Config, error) {
-	cfg := wbfconfig.New()
+func Load() (*Config, error) {
+	c := Config{
+		App: AppConfig{
+			Name: getEnv("APP_NAME", "comment-tree"),
+			Env:  getEnv("APP_ENV", "local"),
+		},
+		HTTP: HTTPConfig{
+			Port:              getEnv("APP_HTTP_PORT", "8080"),
+			ReadHeaderTimeout: durationEnv("APP_HTTP_READ_HEADER_TIMEOUT", 5*time.Second),
+			ReadTimeout:       durationEnv("APP_HTTP_READ_TIMEOUT", 10*time.Second),
+			WriteTimeout:      durationEnv("APP_HTTP_WRITE_TIMEOUT", 10*time.Second),
+			IdleTimeout:       durationEnv("APP_HTTP_IDLE_TIMEOUT", 60*time.Second),
+			ShutdownTimeout:   durationEnv("APP_HTTP_SHUTDOWN_TIMEOUT", 10*time.Second),
+		},
+		Migration: MigrationConfig{
+			Dir: getEnv("APP_MIGRATION_DIR", "migrations"),
+		},
+		Postgres: PostgresConfig{
+			DSN:         getEnv("APP_POSTGRES_DSN", ""),
+			MaxPoolSize: int32Env("APP_POSTGRES_MAX_POOL_SIZE", 10),
+		},
+		Redis: RedisConfig{
+			Address:  getEnv("APP_REDIS_ADDRESS", ""),
+			Password: getEnv("APP_REDIS_PASSWORD", ""),
+			DB:       intEnv("APP_REDIS_DB", 0),
+			TTL:      intEnv("APP_REDIS_TTL_SECONDS", 300),
+		},
+		Logger: LoggerConfig{
+			Level:  getEnv("APP_LOGGER_LEVEL", "info"),
+			Format: getEnv("APP_LOGGER_FORMAT", "console"),
+		},
+	}
 
-	if err := cfg.LoadConfigFiles(path); err != nil {
-		return nil, fmt.Errorf("load config file: %w", err)
-	}
-	cfg.EnableEnv("APP")
-
-	var c Config
-	if err := cfg.Unmarshal(&c); err != nil {
-		return nil, fmt.Errorf("unmarshal config: %w", err)
-	}
-
-	if c.App.Name == "" {
-		c.App.Name = "comment-tree"
-	}
-	if c.App.Env == "" {
-		c.App.Env = "local"
-	}
-	if c.HTTP.Port == "" {
-		c.HTTP.Port = "8080"
-	}
-	if c.Postgres.MaxPoolSize == 0 {
-		c.Postgres.MaxPoolSize = 10
-	}
-	if c.Logger.Level == "" {
-		c.Logger.Level = "info"
-	}
-	if c.Logger.Format == "" {
-		c.Logger.Format = "console"
+	if c.Postgres.DSN == "" {
+		return nil, fmt.Errorf("APP_POSTGRES_DSN is required")
 	}
 
 	return &c, nil
+}
+
+func getEnv(key, fallback string) string {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+func intEnv(key string, fallback int) int {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func int32Env(key string, fallback int32) int32 {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseInt(value, 10, 32)
+	if err != nil {
+		return fallback
+	}
+	return int32(parsed)
+}
+
+func durationEnv(key string, fallback time.Duration) time.Duration {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
 }
