@@ -7,6 +7,7 @@ import (
 
 	"github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	pgxdriver "github.com/wb-go/wbf/dbpg/pgx-driver"
 
 	"github.com/KulaginNikita/comment-tree/internal/domain"
@@ -31,6 +32,9 @@ func (r *CommentRepository) Create(ctx context.Context, comment *domain.Comment)
 	}
 
 	if err := r.pg.QueryRow(ctx, sql, args...).Scan(&comment.ID, &comment.CreatedAt, &comment.UpdatedAt); err != nil {
+		if isForeignKeyViolation(err) {
+			return domain.ErrInvalidParent
+		}
 		return fmt.Errorf("insert comment: %w", err)
 	}
 	return nil
@@ -225,4 +229,9 @@ func sortColumn(sort domain.SortField) string {
 	default:
 		return "created_at"
 	}
+}
+
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }

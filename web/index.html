@@ -1,354 +1,449 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CommentTree</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f6f8fb; color: #1f2937; }
-    .page { max-width: 1060px; margin: 0 auto; padding: 28px 16px 48px; }
-    header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 20px; }
-    h1 { margin: 0; font-size: 28px; }
-    .subtitle { margin: 6px 0 0; color: #64748b; }
-    .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
-    .toolbar { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 10px; align-items: end; }
-    label { display: block; font-size: 12px; color: #64748b; margin-bottom: 5px; }
-    input, select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 9px 10px; font: inherit; background: #fff; }
-    textarea { min-height: 86px; resize: vertical; }
-    button { border: 0; border-radius: 6px; padding: 10px 14px; font-weight: 600; cursor: pointer; background: #2563eb; color: white; }
-    button.secondary { background: #475569; }
-    button.danger { background: #dc2626; }
-    button.ghost { background: transparent; color: #2563eb; padding: 4px 0; }
-    button:disabled { opacity: .65; cursor: default; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .status { min-height: 20px; color: #64748b; font-size: 13px; }
-    .error { color: #dc2626; }
-    .comment { border-left: 3px solid #dbeafe; padding: 10px 0 10px 14px; margin: 8px 0; background: linear-gradient(90deg, #fff, #f8fafc); }
-    .children { margin-left: 28px; }
-    .meta { color: #64748b; font-size: 12px; margin-bottom: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
-    .body { white-space: pre-wrap; line-height: 1.45; }
-    .actions { display: flex; gap: 12px; margin-top: 8px; font-size: 13px; }
-    .reply-form { margin-top: 10px; display: none; }
-    .reply-form.show { display: block; }
-    .search-results { display: none; }
-    .search-results.show { display: block; }
-    .search-item { padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
-    .empty { color: #64748b; padding: 20px 0; }
-    @media (max-width: 780px) {
-      header, .toolbar, .grid { display: block; }
-      .toolbar > *, .grid > * { margin-bottom: 10px; }
-      .children { margin-left: 14px; }
-    }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CommentTree</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #0f1623;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --input: #0d1117;
+    --primary: #2f81f7;
+    --primary-hover: #1f6feb;
+    --secondary: #30363d;
+    --secondary-hover: #3b434d;
+    --danger: #da3633;
+    --danger-hover: #f85149;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    max-width: 1100px;
+    margin: 32px auto;
+    padding: 0 18px;
+    color: var(--text);
+    background: radial-gradient(circle at top, #172033 0, var(--bg) 42%);
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: .2px; }
+  h2 { font-size: 18px; margin: 0 0 14px; }
+  .subtitle { margin: 0; color: var(--muted); font-size: 13px; }
+
+  fieldset {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 24px;
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    box-shadow: 0 18px 40px rgba(0,0,0,.28);
+  }
+
+  legend { padding: 0 8px; font-weight: 600; color: var(--text); }
+  label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 13px; }
+
+  input, select, textarea {
+    width: 100%;
+    padding: 10px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--input);
+    outline: none;
+  }
+
+  textarea { min-height: 92px; resize: vertical; }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(47,129,247,.18);
+  }
+  input::placeholder, textarea::placeholder { color: #6e7681; }
+
+  button {
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--primary);
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background .15s ease, border-color .15s ease;
+  }
+
+  button:hover { background: var(--primary-hover); }
+  button:disabled { opacity: .7; cursor: default; }
+  button.secondary { background: var(--secondary); border-color: var(--border); }
+  button.secondary:hover { background: var(--secondary-hover); }
+  button.danger { background: transparent; color: #ffb4b4; border-color: #7d2222; }
+  button.danger:hover { background: rgba(248,81,73,.12); border-color: var(--danger-hover); }
+  button.link {
+    padding: 0;
+    background: transparent;
+    color: #79c0ff;
+    border: 0;
+    font-weight: 600;
+  }
+  button.link:hover { color: #a5d6ff; text-decoration: underline; }
+
+  .row { display: flex; gap: 14px; align-items: end; }
+  .row > div { flex: 1; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .status { min-height: 18px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .error { color: #ff7b72; }
+  .success { color: #7ee787; }
+
+  .comment {
+    border-left: 3px solid rgba(47,129,247,.35);
+    padding: 12px 0 12px 14px;
+    margin: 10px 0;
+    background: linear-gradient(90deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+  }
+
+  .children { margin-left: 28px; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .meta strong { color: #79c0ff; }
+  .body { white-space: pre-wrap; line-height: 1.45; word-break: break-word; }
+  .reply-form { display: none; margin-top: 12px; }
+  .reply-form.show { display: block; }
+  .search-results { display: none; margin-top: 14px; }
+  .search-results.show { display: block; }
+  .search-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .empty { color: var(--muted); padding: 18px 0; }
+
+  @media (max-width: 760px) {
+    header, .row { display: block; }
+    header button { margin-top: 12px; }
+    .row > div { margin-bottom: 10px; }
+    .children { margin-left: 14px; }
+  }
+</style>
 </head>
 <body>
-  <main class="page">
-    <header>
-      <div>
-        <h1>CommentTree</h1>
-        <p class="subtitle">Древовидные комментарии, поиск и каскадное удаление</p>
-      </div>
-      <button id="refreshBtn" type="button" class="secondary">Обновить</button>
-    </header>
+  <header>
+    <div>
+      <h1>CommentTree</h1>
+      <p class="subtitle">Древовидные комментарии, поиск и каскадное удаление веток.</p>
+    </div>
+    <button class="secondary" id="refreshBtn" type="button">Обновить</button>
+  </header>
 
-    <section class="panel">
-      <div class="toolbar">
-        <div>
-          <label for="searchInput">Поиск</label>
-          <input id="searchInput" placeholder="Введите ключевые слова">
-        </div>
-        <div>
-          <label for="sortSelect">Сортировка</label>
-          <select id="sortSelect">
-            <option value="created_at">По дате создания</option>
-            <option value="updated_at">По обновлению</option>
-          </select>
-        </div>
-        <div>
-          <label for="orderSelect">Порядок</label>
-          <select id="orderSelect">
-            <option value="desc">Новые сверху</option>
-            <option value="asc">Старые сверху</option>
-          </select>
-        </div>
-        <div>
-          <label for="limitInput">На странице</label>
-          <input id="limitInput" type="number" min="1" max="100" value="20">
-        </div>
+  <fieldset>
+    <legend>Поиск и сортировка</legend>
+    <div class="row">
+      <div>
+        <label for="searchInput">Поиск</label>
+        <input id="searchInput" maxlength="200" placeholder="Введите ключевые слова" />
+      </div>
+      <div style="max-width: 190px;">
+        <label for="sortSelect">Сортировка</label>
+        <select id="sortSelect">
+          <option value="created_at">По дате создания</option>
+          <option value="updated_at">По обновлению</option>
+        </select>
+      </div>
+      <div style="max-width: 170px;">
+        <label for="orderSelect">Порядок</label>
+        <select id="orderSelect">
+          <option value="desc">Новые сверху</option>
+          <option value="asc">Старые сверху</option>
+        </select>
+      </div>
+      <div style="max-width: 130px;">
+        <label for="limitInput">На странице</label>
+        <input id="limitInput" type="number" min="1" max="100" value="20" />
+      </div>
+      <div style="flex: 0 0 auto;">
         <button id="searchBtn" type="button">Найти</button>
       </div>
-      <p class="status" id="searchStatus"></p>
-      <div class="search-results" id="searchResults"></div>
-    </section>
+    </div>
+    <p class="status" id="searchStatus"></p>
+    <div class="search-results" id="searchResults"></div>
+  </fieldset>
 
-    <section class="panel">
-      <h2>Новый комментарий</h2>
-      <div class="grid">
-        <div>
-          <label for="authorInput">Автор</label>
-          <input id="authorInput" placeholder="Ваше имя">
-        </div>
-        <div>
-          <label for="parentInput">Parent ID, если нужен ответ</label>
-          <input id="parentInput" type="number" min="1" placeholder="Можно оставить пустым">
-        </div>
+  <fieldset>
+    <legend>Новый комментарий</legend>
+    <div class="row">
+      <div>
+        <label for="authorInput">Автор</label>
+        <input id="authorInput" maxlength="80" placeholder="Ваше имя" />
       </div>
-      <label for="bodyInput">Комментарий</label>
-      <textarea id="bodyInput" placeholder="Текст комментария"></textarea>
-      <p>
-        <button id="createBtn" type="button">Опубликовать</button>
-      </p>
-      <p class="status" id="createStatus"></p>
-    </section>
-
-    <section class="panel">
-      <h2>Комментарии</h2>
-      <div id="tree"></div>
-      <div style="display:flex; gap:8px; align-items:center; margin-top:14px;">
-        <button id="prevBtn" type="button" class="secondary">Назад</button>
-        <span class="status" id="pageStatus"></span>
-        <button id="nextBtn" type="button" class="secondary">Вперёд</button>
+      <div>
+        <label for="parentInput">Parent ID, если нужен ответ</label>
+        <input id="parentInput" type="number" min="1" placeholder="Можно оставить пустым" />
       </div>
-    </section>
-  </main>
+    </div>
+    <label for="bodyInput">Комментарий</label>
+    <textarea id="bodyInput" maxlength="5000" placeholder="Текст комментария"></textarea>
+    <div class="actions">
+      <button id="createBtn" type="button">Опубликовать</button>
+      <button class="secondary" id="clearCreateBtn" type="button">Очистить</button>
+    </div>
+    <p class="status" id="createStatus"></p>
+  </fieldset>
 
-  <script>
-    let page = 1;
+  <fieldset>
+    <legend>Комментарии</legend>
+    <div id="tree"></div>
+    <div class="actions">
+      <button id="prevBtn" type="button" class="secondary">Назад</button>
+      <span class="status" id="pageStatus"></span>
+      <button id="nextBtn" type="button" class="secondary">Вперед</button>
+    </div>
+  </fieldset>
 
-    function params() {
-      const limit = Number(document.getElementById("limitInput").value) || 20;
-      const sort = document.getElementById("sortSelect").value;
-      const order = document.getElementById("orderSelect").value;
-      return new URLSearchParams({ page, limit, sort, order });
-    }
+<script>
+let page = 1;
 
-    async function requestJSON(url, options) {
-      const res = await fetch(url, options);
-      if (res.status === 204) return null;
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || res.statusText);
-      return data;
-    }
+function params() {
+  const limit = Number(document.getElementById("limitInput").value) || 20;
+  const sort = document.getElementById("sortSelect").value;
+  const order = document.getElementById("orderSelect").value;
+  return new URLSearchParams({ page, limit, sort, order });
+}
 
-    async function loadTree() {
-      const status = document.getElementById("pageStatus");
-      const tree = document.getElementById("tree");
-      status.classList.remove("error");
-      status.textContent = "Загрузка...";
-      try {
-        const data = await requestJSON("/comments?" + params().toString());
-        tree.innerHTML = data.length ? data.map(renderNode).join("") : '<div class="empty">Комментариев пока нет</div>';
-        status.textContent = "Страница " + page;
-      } catch (err) {
-        status.textContent = err.message;
-        status.classList.add("error");
-      }
-    }
+async function requestJSON(url, options) {
+  const res = await fetch(url, options);
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
 
-    function renderNode(node, depth = 0) {
-      const children = (node.children || []).map(child => renderNode(child, depth + 1)).join("");
-      return `
-        <article class="comment">
-          <div class="meta">
-            <strong>#${node.id}</strong>
-            <span>${esc(node.author)}</span>
-            <span>${new Date(node.created_at).toLocaleString()}</span>
-          </div>
-          <div class="body">${esc(node.body)}</div>
-          <div class="actions">
-            <button type="button" class="ghost" data-action="show-reply" data-id="${node.id}">Ответить</button>
-            <button type="button" class="ghost" data-action="focus-subtree" data-id="${node.id}">Открыть ветку</button>
-            <button type="button" class="ghost" data-action="delete-comment" data-id="${node.id}">Удалить ветку</button>
-          </div>
-          <div class="reply-form" id="reply-${node.id}">
-            <div class="grid">
-              <input id="reply-author-${node.id}" placeholder="Автор">
-              <textarea id="reply-body-${node.id}" placeholder="Ответ"></textarea>
-            </div>
-            <p><button type="button" data-action="reply" data-id="${node.id}">Отправить ответ</button></p>
-            <p class="status" id="reply-status-${node.id}"></p>
-          </div>
-          ${children ? `<div class="children">${children}</div>` : ""}
-        </article>
-      `;
-    }
+async function loadTree() {
+  const status = document.getElementById("pageStatus");
+  const tree = document.getElementById("tree");
+  setStatus(status, "Загрузка...", "muted");
+  try {
+    const data = await requestJSON("/comments?" + params().toString());
+    tree.innerHTML = data.length ? data.map(renderNode).join("") : '<div class="empty">Комментариев пока нет</div>';
+    setStatus(status, "Страница " + page, "muted");
+  } catch (err) {
+    setStatus(status, err.message, "error");
+  }
+}
 
-    async function createComment() {
-      const status = document.getElementById("createStatus");
-      status.classList.remove("error");
-      status.textContent = "";
+function renderNode(node) {
+  const children = (node.children || []).map(renderNode).join("");
+  return `
+    <article class="comment">
+      <div class="meta">
+        <strong>#${node.id}</strong>
+        <span>${escapeHtml(node.author)}</span>
+        <span>${new Date(node.created_at).toLocaleString()}</span>
+      </div>
+      <div class="body">${escapeHtml(node.body)}</div>
+      <div class="actions">
+        <button type="button" class="link" data-action="show-reply" data-id="${node.id}">Ответить</button>
+        <button type="button" class="link" data-action="focus-subtree" data-id="${node.id}">Открыть ветку</button>
+        <button type="button" class="link" data-action="delete-comment" data-id="${node.id}">Удалить ветку</button>
+      </div>
+      <div class="reply-form" id="reply-${node.id}">
+        <div class="row">
+          <div><input id="reply-author-${node.id}" maxlength="80" placeholder="Автор" /></div>
+          <div><textarea id="reply-body-${node.id}" maxlength="5000" placeholder="Ответ"></textarea></div>
+        </div>
+        <div class="actions"><button type="button" data-action="reply" data-id="${node.id}">Отправить ответ</button></div>
+        <p class="status" id="reply-status-${node.id}"></p>
+      </div>
+      ${children ? `<div class="children">${children}</div>` : ""}
+    </article>`;
+}
 
-      const parentRaw = document.getElementById("parentInput").value.trim();
-      const payload = {
-        author: document.getElementById("authorInput").value,
-        body: document.getElementById("bodyInput").value,
-      };
-      if (parentRaw) payload.parent_id = Number(parentRaw);
+async function createComment() {
+  const status = document.getElementById("createStatus");
+  setStatus(status, "", "muted");
 
-      try {
-        const created = await submitComment(payload);
-        status.textContent = "Создан комментарий #" + created.id;
-        document.getElementById("bodyInput").value = "";
-        document.getElementById("parentInput").value = "";
-        await loadTree();
-      } catch (err) {
-        status.textContent = err.message;
-        status.classList.add("error");
-      }
-    }
+  const parentRaw = document.getElementById("parentInput").value.trim();
+  const payload = {
+    author: document.getElementById("authorInput").value,
+    body: document.getElementById("bodyInput").value,
+  };
+  if (parentRaw) payload.parent_id = Number(parentRaw);
 
-    function showReply(id) {
-      document.getElementById("reply-" + id).classList.toggle("show");
-    }
+  try {
+    const created = await submitComment(payload);
+    setStatus(status, "Создан комментарий #" + created.id, "success");
+    document.getElementById("bodyInput").value = "";
+    document.getElementById("parentInput").value = "";
+    await loadTree();
+  } catch (err) {
+    setStatus(status, err.message, "error");
+  }
+}
 
-    async function replyTo(parentID) {
-      const status = document.getElementById("reply-status-" + parentID);
-      status.classList.remove("error");
-      status.textContent = "";
+async function submitComment(payload) {
+  payload.author = String(payload.author || "").trim();
+  payload.body = String(payload.body || "").trim();
 
-      try {
-        const created = await submitComment({
-          parent_id: parentID,
-          author: document.getElementById("reply-author-" + parentID).value,
-          body: document.getElementById("reply-body-" + parentID).value,
-        });
-        status.textContent = "Ответ создан #" + created.id;
-        document.getElementById("reply-author-" + parentID).value = "";
-        document.getElementById("reply-body-" + parentID).value = "";
-        await loadTree();
-      } catch (err) {
-        status.textContent = err.message;
-        status.classList.add("error");
-      }
-    }
+  if (!payload.author) throw new Error("Введите автора");
+  if (!payload.body) throw new Error("Введите текст комментария");
 
-    async function submitComment(payload) {
-      payload.author = String(payload.author || "").trim();
-      payload.body = String(payload.body || "").trim();
+  return requestJSON("/comments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
 
-      if (!payload.author) {
-        throw new Error("Введите автора");
-      }
-      if (!payload.body) {
-        throw new Error("Введите текст комментария");
-      }
+function showReply(id) {
+  document.getElementById("reply-" + id).classList.toggle("show");
+}
 
-      return requestJSON("/comments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-    }
+async function replyTo(parentID) {
+  const status = document.getElementById("reply-status-" + parentID);
+  setStatus(status, "", "muted");
 
-    async function deleteComment(id) {
-      if (!confirm("Удалить комментарий #" + id + " и все ответы?")) return;
-      await requestJSON("/comments/" + id, { method: "DELETE" });
-      await loadTree();
-    }
-
-    async function focusSubtree(id) {
-      const tree = document.getElementById("tree");
-      const data = await requestJSON("/comments?parent=" + id);
-      tree.innerHTML = data.map(renderNode).join("");
-      document.getElementById("pageStatus").textContent = "Ветка #" + id;
-    }
-
-    async function searchComments() {
-      const q = document.getElementById("searchInput").value.trim();
-      const box = document.getElementById("searchResults");
-      const status = document.getElementById("searchStatus");
-      box.classList.remove("show");
-      status.classList.remove("error");
-
-      if (!q) {
-        status.textContent = "Введите поисковый запрос";
-        status.classList.add("error");
-        return;
-      }
-
-      try {
-        const searchParams = params();
-        searchParams.set("q", q);
-        const data = await requestJSON("/comments/search?" + searchParams.toString());
-        box.innerHTML = data.items.length ? data.items.map(renderSearchItem).join("") : '<div class="empty">Ничего не найдено</div>';
-        box.classList.add("show");
-        status.textContent = "Найдено: " + data.total;
-      } catch (err) {
-        status.textContent = err.message;
-        status.classList.add("error");
-      }
-    }
-
-    function renderSearchItem(item) {
-      return `
-        <div class="search-item">
-          <div class="meta">
-            <strong>#${item.id}</strong>
-            <span>${esc(item.author)}</span>
-            <span>${new Date(item.created_at).toLocaleString()}</span>
-          </div>
-          <div class="body">${esc(item.body)}</div>
-          <div class="actions"><button type="button" class="ghost" data-action="focus-subtree" data-id="${item.id}">Открыть ветку</button></div>
-        </div>`;
-    }
-
-    function prevPage() {
-      if (page > 1) {
-        page--;
-        loadTree();
-      }
-    }
-
-    function nextPage() {
-      page++;
-      loadTree();
-    }
-
-    function esc(value) {
-      return String(value ?? "")
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#039;");
-    }
-
-    document.getElementById("searchInput").addEventListener("keydown", e => {
-      if (e.key === "Enter") searchComments();
+  try {
+    const created = await submitComment({
+      parent_id: parentID,
+      author: document.getElementById("reply-author-" + parentID).value,
+      body: document.getElementById("reply-body-" + parentID).value,
     });
-    document.getElementById("refreshBtn").addEventListener("click", loadTree);
-    document.getElementById("searchBtn").addEventListener("click", searchComments);
-    document.getElementById("createBtn").addEventListener("click", createComment);
-    document.getElementById("prevBtn").addEventListener("click", prevPage);
-    document.getElementById("nextBtn").addEventListener("click", nextPage);
-    document.addEventListener("click", async e => {
-      const button = e.target.closest("button[data-action]");
-      if (!button) return;
+    setStatus(status, "Ответ создан #" + created.id, "success");
+    document.getElementById("reply-author-" + parentID).value = "";
+    document.getElementById("reply-body-" + parentID).value = "";
+    await loadTree();
+  } catch (err) {
+    setStatus(status, err.message, "error");
+  }
+}
 
-      const id = Number(button.dataset.id);
-      try {
-        switch (button.dataset.action) {
-          case "show-reply":
-            showReply(id);
-            break;
-          case "focus-subtree":
-            await focusSubtree(id);
-            break;
-          case "delete-comment":
-            await deleteComment(id);
-            break;
-          case "reply":
-            await replyTo(id);
-            break;
-        }
-      } catch (err) {
-        const status = document.getElementById("pageStatus");
-        status.textContent = err.message;
-        status.classList.add("error");
-      }
-    });
+async function deleteComment(id) {
+  if (!confirm("Удалить комментарий #" + id + " и все ответы?")) return;
+  await requestJSON("/comments/" + id, { method: "DELETE" });
+  await loadTree();
+}
+
+async function focusSubtree(id) {
+  const tree = document.getElementById("tree");
+  const data = await requestJSON("/comments?parent=" + id);
+  tree.innerHTML = data.map(renderNode).join("");
+  setStatus(document.getElementById("pageStatus"), "Ветка #" + id, "muted");
+}
+
+async function searchComments() {
+  const q = document.getElementById("searchInput").value.trim();
+  const box = document.getElementById("searchResults");
+  const status = document.getElementById("searchStatus");
+  box.classList.remove("show");
+  setStatus(status, "", "muted");
+
+  if (!q) {
+    setStatus(status, "Введите поисковый запрос", "error");
+    return;
+  }
+
+  try {
+    const searchParams = params();
+    searchParams.set("q", q);
+    const data = await requestJSON("/comments/search?" + searchParams.toString());
+    box.innerHTML = data.items.length ? data.items.map(renderSearchItem).join("") : '<div class="empty">Ничего не найдено</div>';
+    box.classList.add("show");
+    setStatus(status, "Найдено: " + data.total, "success");
+  } catch (err) {
+    setStatus(status, err.message, "error");
+  }
+}
+
+function renderSearchItem(item) {
+  return `
+    <div class="search-item">
+      <div class="meta">
+        <strong>#${item.id}</strong>
+        <span>${escapeHtml(item.author)}</span>
+        <span>${new Date(item.created_at).toLocaleString()}</span>
+      </div>
+      <div class="body">${escapeHtml(item.body)}</div>
+      <div class="actions"><button type="button" class="link" data-action="focus-subtree" data-id="${item.id}">Открыть ветку</button></div>
+    </div>`;
+}
+
+function clearCreateForm() {
+  document.getElementById("authorInput").value = "";
+  document.getElementById("parentInput").value = "";
+  document.getElementById("bodyInput").value = "";
+  setStatus(document.getElementById("createStatus"), "", "muted");
+}
+
+function prevPage() {
+  if (page > 1) {
+    page--;
     loadTree();
-  </script>
+  }
+}
+
+function nextPage() {
+  page++;
+  loadTree();
+}
+
+function setStatus(el, text, kind) {
+  el.textContent = text;
+  el.className = "status " + kind;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+document.getElementById("searchInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") searchComments();
+});
+document.getElementById("refreshBtn").addEventListener("click", loadTree);
+document.getElementById("searchBtn").addEventListener("click", searchComments);
+document.getElementById("createBtn").addEventListener("click", createComment);
+document.getElementById("clearCreateBtn").addEventListener("click", clearCreateForm);
+document.getElementById("prevBtn").addEventListener("click", prevPage);
+document.getElementById("nextBtn").addEventListener("click", nextPage);
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+
+  const id = Number(button.dataset.id);
+  try {
+    switch (button.dataset.action) {
+      case "show-reply":
+        showReply(id);
+        break;
+      case "focus-subtree":
+        await focusSubtree(id);
+        break;
+      case "delete-comment":
+        await deleteComment(id);
+        break;
+      case "reply":
+        await replyTo(id);
+        break;
+    }
+  } catch (err) {
+    setStatus(document.getElementById("pageStatus"), err.message, "error");
+  }
+});
+
+loadTree();
+</script>
 </body>
 </html>

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -48,12 +49,27 @@ func Run() error {
 		return srv.Shutdown(shutdownCtx)
 	})
 
+	serverErr := make(chan error, 1)
 	go func() {
 		log.Info("starting HTTP server", "port", cfg.HTTP.Port)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("HTTP server error", "error", err)
+			serverErr <- err
 		}
 	}()
 
-	return container.Closer.WaitAndClose(cfg.HTTP.ShutdownTimeout)
+	shutdownErr := make(chan error, 1)
+	go func() {
+		shutdownErr <- container.Closer.WaitAndClose(cfg.HTTP.ShutdownTimeout)
+	}()
+
+	select {
+	case err := <-serverErr:
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.HTTP.ShutdownTimeout)
+		defer cancel()
+		_ = container.Closer.CloseAll(shutdownCtx)
+		return fmt.Errorf("http server: %w", err)
+	case err := <-shutdownErr:
+		return err
+	}
 }

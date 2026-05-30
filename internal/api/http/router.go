@@ -6,9 +6,9 @@ import (
 	"github.com/wb-go/wbf/ginext"
 )
 
-func NewRouter(handler *Handler, responseTimeout time.Duration, readiness ReadinessProbe) *ginext.Engine {
+func NewRouter(handler *Handler, responseTimeout time.Duration, maxBodyBytes int64, readiness ReadinessProbe) *ginext.Engine {
 	engine := ginext.New("release")
-	engine.Use(ginext.Logger(), ginext.Recovery(), timeoutMiddleware(responseTimeout))
+	engine.Use(ginext.Logger(), ginext.Recovery(), timeoutMiddleware(responseTimeout), maxBodyMiddleware(maxBodyBytes))
 
 	engine.GET("/", func(c *ginext.Context) {
 		c.File("web/index.html")

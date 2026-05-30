@@ -123,7 +123,7 @@ func (c *Container) initServices() {
 
 func (c *Container) initHTTP() {
 	c.Handler = httpapi.NewHandler(c.Service, c.Logger)
-	c.Router = httpapi.NewRouter(c.Handler, c.Config.HTTP.ResponseTimeout, c.readiness)
+	c.Router = httpapi.NewRouter(c.Handler, c.Config.HTTP.ResponseTimeout, c.Config.HTTP.MaxBodyBytes, c.readiness)
 }
 
 func (c *Container) readiness(ctx context.Context) error {

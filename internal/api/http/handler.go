@@ -103,6 +103,7 @@ func (h *Handler) handleError(c *ginext.Context, err error) {
 	case errors.Is(err, domain.ErrInvalidAuthor),
 		errors.Is(err, domain.ErrInvalidBody),
 		errors.Is(err, domain.ErrInvalidQuery),
+		errors.Is(err, domain.ErrQueryTooLong),
 		errors.Is(err, domain.ErrInvalidSort),
 		errors.Is(err, domain.ErrInvalidOrder):
 		c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})

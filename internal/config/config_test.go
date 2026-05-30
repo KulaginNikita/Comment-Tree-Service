@@ -9,6 +9,7 @@ func TestLoadReadsEnvOnly(t *testing.T) {
 	t.Setenv("APP_POSTGRES_DSN", "postgres://user:pass@localhost:5432/comments?sslmode=disable")
 	t.Setenv("APP_HTTP_PORT", "9090")
 	t.Setenv("APP_HTTP_RESPONSE_TIMEOUT", "250ms")
+	t.Setenv("APP_HTTP_MAX_BODY_BYTES", "12345")
 	t.Setenv("APP_REDIS_ADDRESS", "localhost:6379")
 	t.Setenv("APP_REDIS_TTL_SECONDS", "42")
 
@@ -22,6 +23,9 @@ func TestLoadReadsEnvOnly(t *testing.T) {
 	}
 	if cfg.HTTP.ResponseTimeout != 250*time.Millisecond {
 		t.Fatalf("response timeout = %s, want 250ms", cfg.HTTP.ResponseTimeout)
+	}
+	if cfg.HTTP.MaxBodyBytes != 12345 {
+		t.Fatalf("max body bytes = %d, want 12345", cfg.HTTP.MaxBodyBytes)
 	}
 	if cfg.Redis.Address != "localhost:6379" {
 		t.Fatalf("redis address = %q, want localhost:6379", cfg.Redis.Address)

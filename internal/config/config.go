@@ -28,6 +28,7 @@ type HTTPConfig struct {
 	WriteTimeout      time.Duration
 	IdleTimeout       time.Duration
 	ResponseTimeout   time.Duration
+	MaxBodyBytes      int64
 	ShutdownTimeout   time.Duration
 }
 
@@ -65,6 +66,7 @@ func Load() (*Config, error) {
 			WriteTimeout:      durationEnv("APP_HTTP_WRITE_TIMEOUT", 10*time.Second),
 			IdleTimeout:       durationEnv("APP_HTTP_IDLE_TIMEOUT", 60*time.Second),
 			ResponseTimeout:   durationEnv("APP_HTTP_RESPONSE_TIMEOUT", 5*time.Second),
+			MaxBodyBytes:      int64Env("APP_HTTP_MAX_BODY_BYTES", 1<<20),
 			ShutdownTimeout:   durationEnv("APP_HTTP_SHUTDOWN_TIMEOUT", 10*time.Second),
 		},
 		Migration: MigrationConfig{
@@ -123,6 +125,18 @@ func int32Env(key string, fallback int32) int32 {
 		return fallback
 	}
 	return int32(parsed)
+}
+
+func int64Env(key string, fallback int64) int64 {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return fallback
+	}
+	return parsed
 }
 
 func durationEnv(key string, fallback time.Duration) time.Duration {

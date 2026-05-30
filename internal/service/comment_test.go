@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -156,6 +157,16 @@ func TestCreateRejectsMissingParent(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrInvalidParent) {
 		t.Fatalf("error = %v, want ErrInvalidParent", err)
+	}
+}
+
+func TestSearchRejectsLongQuery(t *testing.T) {
+	repo := newFakeRepo()
+	svc := NewCommentService(repo, nil, nopLogger{})
+
+	_, err := svc.Search(context.Background(), strings.Repeat("x", maxQueryLen+1), domain.PageParams{})
+	if !errors.Is(err, domain.ErrQueryTooLong) {
+		t.Fatalf("error = %v, want ErrQueryTooLong", err)
 	}
 }
 

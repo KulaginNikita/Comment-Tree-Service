@@ -20,6 +20,7 @@ const (
 	maxLimit     = 100
 	maxAuthorLen = 80
 	maxBodyLen   = 5000
+	maxQueryLen  = 200
 )
 
 type CommentRepository interface {
@@ -128,6 +129,9 @@ func (s *CommentService) Search(ctx context.Context, query string, params domain
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, domain.ErrInvalidQuery
+	}
+	if len([]rune(query)) > maxQueryLen {
+		return nil, domain.ErrQueryTooLong
 	}
 
 	params, err := normalizePageParams(params)
