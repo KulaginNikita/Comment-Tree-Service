@@ -52,6 +52,16 @@ func (r *fakeRepo) ListTree(context.Context, *int64, domain.PageParams) ([]domai
 	return out, nil
 }
 
+func (r *fakeRepo) CountRoots(context.Context) (int, error) {
+	count := 0
+	for _, comment := range r.records {
+		if comment.ParentID == nil {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func (r *fakeRepo) DeleteSubtree(_ context.Context, id int64) error {
 	if _, ok := r.records[id]; !ok {
 		return domain.ErrCommentNotFound
@@ -65,14 +75,27 @@ func (r *fakeRepo) Search(context.Context, string, domain.PageParams) ([]domain.
 }
 
 type fakeCache struct {
-	trees map[string][]*domain.CommentNode
+	version uint64
+	trees   map[string]*domain.TreeResult
 }
 
 func newFakeCache() *fakeCache {
-	return &fakeCache{trees: make(map[string][]*domain.CommentNode)}
+	return &fakeCache{
+		version: 1,
+		trees:   make(map[string]*domain.TreeResult),
+	}
 }
 
-func (c *fakeCache) GetTree(_ context.Context, key string) ([]*domain.CommentNode, error) {
+func (c *fakeCache) Version(context.Context) (uint64, error) {
+	return c.version, nil
+}
+
+func (c *fakeCache) IncrementVersion(context.Context) error {
+	c.version++
+	return nil
+}
+
+func (c *fakeCache) GetTree(_ context.Context, key string) (*domain.TreeResult, error) {
 	tree, ok := c.trees[key]
 	if !ok {
 		return nil, domain.ErrCommentNotFound
@@ -80,8 +103,8 @@ func (c *fakeCache) GetTree(_ context.Context, key string) ([]*domain.CommentNod
 	return tree, nil
 }
 
-func (c *fakeCache) SetTree(_ context.Context, key string, tree []*domain.CommentNode) error {
-	c.trees[key] = tree
+func (c *fakeCache) SetTree(_ context.Context, key string, result *domain.TreeResult) error {
+	c.trees[key] = result
 	return nil
 }
 
@@ -142,6 +165,26 @@ func TestTreeUsesCacheAndCreateInvalidatesIt(t *testing.T) {
 	}
 	if repo.listTreeCalls != 2 {
 		t.Fatalf("ListTree calls after invalidation = %d, want 2", repo.listTreeCalls)
+	}
+}
+
+func TestTreeReturnsPaginationMetadata(t *testing.T) {
+	repo := newFakeRepo()
+	svc := NewCommentService(repo, nil, nopLogger{})
+
+	for i := 0; i < 3; i++ {
+		if _, err := svc.Create(context.Background(), CreateInput{Author: "Nikita", Body: "Root"}); err != nil {
+			t.Fatalf("create root: %v", err)
+		}
+	}
+
+	result, err := svc.Tree(context.Background(), nil, domain.PageParams{Page: 1, Limit: 2})
+	if err != nil {
+		t.Fatalf("tree: %v", err)
+	}
+	if result.Page != 1 || result.Limit != 2 || result.Total != 3 || !result.HasNext {
+		t.Fatalf("pagination = page:%d limit:%d total:%d hasNext:%v, want 1/2/3/true",
+			result.Page, result.Limit, result.Total, result.HasNext)
 	}
 }
 

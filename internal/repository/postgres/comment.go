@@ -133,6 +133,22 @@ func (r *CommentRepository) listRootPageTree(ctx context.Context, params domain.
 	return scanComments(rows)
 }
 
+func (r *CommentRepository) CountRoots(ctx context.Context) (int, error) {
+	sql, args, err := r.pg.Select("COUNT(*)").
+		From("comments").
+		Where("parent_id IS NULL").
+		ToSql()
+	if err != nil {
+		return 0, fmt.Errorf("build count roots query: %w", err)
+	}
+
+	var count int
+	if err := r.pg.QueryRow(ctx, sql, args...).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count root comments: %w", err)
+	}
+	return count, nil
+}
+
 func (r *CommentRepository) DeleteSubtree(ctx context.Context, id int64) error {
 	sql, args, err := r.pg.Delete("comments").
 		Where(squirrel.Eq{"id": id}).

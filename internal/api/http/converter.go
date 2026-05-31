@@ -57,6 +57,20 @@ func toCommentNodeResponses(nodes []*domain.CommentNode) []*CommentNodeResponse 
 	return responses
 }
 
+func toTreeResponse(result *domain.TreeResult) TreeResponse {
+	if result == nil {
+		return TreeResponse{}
+	}
+
+	return TreeResponse{
+		Items:   toCommentNodeResponses(result.Items),
+		Total:   result.Total,
+		Page:    result.Page,
+		Limit:   result.Limit,
+		HasNext: result.HasNext,
+	}
+}
+
 func toSearchResponse(result *domain.SearchResult) SearchResponse {
 	if result == nil {
 		return SearchResponse{}

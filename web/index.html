@@ -232,8 +232,10 @@ async function loadTree() {
   setStatus(status, "Загрузка...", "muted");
   try {
     const data = await requestJSON("/comments?" + params().toString());
-    tree.innerHTML = data.length ? data.map(renderNode).join("") : '<div class="empty">Комментариев пока нет</div>';
-    setStatus(status, "Страница " + page, "muted");
+    const items = data.items || [];
+    tree.innerHTML = items.length ? items.map(renderNode).join("") : '<div class="empty">Комментариев пока нет</div>';
+    const next = data.has_next ? ", есть следующая" : "";
+    setStatus(status, `Страница ${data.page}, показано ${items.length} из ${data.total}${next}`, "muted");
   } catch (err) {
     setStatus(status, err.message, "error");
   }
@@ -334,7 +336,8 @@ async function deleteComment(id) {
 async function focusSubtree(id) {
   const tree = document.getElementById("tree");
   const data = await requestJSON("/comments?parent=" + id);
-  tree.innerHTML = data.map(renderNode).join("");
+  const items = data.items || [];
+  tree.innerHTML = items.map(renderNode).join("");
   setStatus(document.getElementById("pageStatus"), "Ветка #" + id, "muted");
 }
 

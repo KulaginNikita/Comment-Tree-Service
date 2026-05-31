@@ -15,7 +15,7 @@ import (
 
 type CommentService interface {
 	Create(ctx context.Context, in service.CreateInput) (*domain.Comment, error)
-	Tree(ctx context.Context, parentID *int64, params domain.PageParams) ([]*domain.CommentNode, error)
+	Tree(ctx context.Context, parentID *int64, params domain.PageParams) (*domain.TreeResult, error)
 	Delete(ctx context.Context, id int64) error
 	Search(ctx context.Context, query string, params domain.PageParams) (*domain.SearchResult, error)
 }
@@ -60,13 +60,13 @@ func (h *Handler) Tree(c *ginext.Context) {
 		parentID = &id
 	}
 
-	tree, err := h.service.Tree(c.Request.Context(), parentID, pageParamsFromQuery(c))
+	result, err := h.service.Tree(c.Request.Context(), parentID, pageParamsFromQuery(c))
 	if err != nil {
 		h.handleError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, toCommentNodeResponses(tree))
+	c.JSON(http.StatusOK, toTreeResponse(result))
 }
 
 func (h *Handler) Delete(c *ginext.Context) {

@@ -45,6 +45,14 @@ type SearchResponse struct {
 	Limit int               `json:"limit"`
 }
 
+type TreeResponse struct {
+	Items   []*CommentNodeResponse `json:"items"`
+	Total   int                    `json:"total"`
+	Page    int                    `json:"page"`
+	Limit   int                    `json:"limit"`
+	HasNext bool                   `json:"has_next"`
+}
+
 func pageParamsFromQuery(c *ginext.Context) domain.PageParams {
 	page := parsePositiveInt(c.Query("page"), 1)
 	limit := parsePositiveInt(c.Query("limit"), 20)

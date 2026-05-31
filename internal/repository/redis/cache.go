@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	wbfredis "github.com/wb-go/wbf/redis"
@@ -16,6 +17,8 @@ type CommentCache struct {
 	ttl    time.Duration
 }
 
+const versionKey = "comment_tree:cache_version"
+
 func NewCommentCache(client *wbfredis.Client, ttlSeconds int) *CommentCache {
 	return &CommentCache{
 		client: client,
@@ -23,21 +26,41 @@ func NewCommentCache(client *wbfredis.Client, ttlSeconds int) *CommentCache {
 	}
 }
 
-func (c *CommentCache) GetTree(ctx context.Context, key string) ([]*domain.CommentNode, error) {
+func (c *CommentCache) Version(ctx context.Context) (uint64, error) {
+	raw, err := c.client.Get(ctx, versionKey)
+	if err != nil {
+		if err := c.client.Set(ctx, versionKey, 1); err != nil {
+			return 0, err
+		}
+		return 1, nil
+	}
+
+	version, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse cache version: %w", err)
+	}
+	return version, nil
+}
+
+func (c *CommentCache) IncrementVersion(ctx context.Context) error {
+	return c.client.Incr(ctx, versionKey).Err()
+}
+
+func (c *CommentCache) GetTree(ctx context.Context, key string) (*domain.TreeResult, error) {
 	raw, err := c.client.Get(ctx, key)
 	if err != nil {
 		return nil, err
 	}
 
-	var tree []*domain.CommentNode
-	if err := json.Unmarshal([]byte(raw), &tree); err != nil {
+	var result domain.TreeResult
+	if err := json.Unmarshal([]byte(raw), &result); err != nil {
 		return nil, fmt.Errorf("decode cached tree: %w", err)
 	}
-	return tree, nil
+	return &result, nil
 }
 
-func (c *CommentCache) SetTree(ctx context.Context, key string, tree []*domain.CommentNode) error {
-	payload, err := json.Marshal(tree)
+func (c *CommentCache) SetTree(ctx context.Context, key string, result *domain.TreeResult) error {
+	payload, err := json.Marshal(result)
 	if err != nil {
 		return fmt.Errorf("encode cached tree: %w", err)
 	}

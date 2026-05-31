@@ -27,13 +27,16 @@ type CommentRepository interface {
 	Create(ctx context.Context, comment *domain.Comment) error
 	GetByID(ctx context.Context, id int64) (*domain.Comment, error)
 	ListTree(ctx context.Context, parentID *int64, params domain.PageParams) ([]domain.Comment, error)
+	CountRoots(ctx context.Context) (int, error)
 	DeleteSubtree(ctx context.Context, id int64) error
 	Search(ctx context.Context, query string, params domain.PageParams) ([]domain.Comment, int, error)
 }
 
 type CommentCache interface {
-	GetTree(ctx context.Context, key string) ([]*domain.CommentNode, error)
-	SetTree(ctx context.Context, key string, tree []*domain.CommentNode) error
+	Version(ctx context.Context) (uint64, error)
+	IncrementVersion(ctx context.Context) error
+	GetTree(ctx context.Context, key string) (*domain.TreeResult, error)
+	SetTree(ctx context.Context, key string, result *domain.TreeResult) error
 	GetSearch(ctx context.Context, key string) (*domain.SearchResult, error)
 	SetSearch(ctx context.Context, key string, result *domain.SearchResult) error
 }
@@ -85,20 +88,21 @@ func (s *CommentService) Create(ctx context.Context, in CreateInput) (*domain.Co
 	if err := s.repo.Create(ctx, comment); err != nil {
 		return nil, err
 	}
-	s.invalidateCache()
+	s.invalidateCache(ctx)
 	return comment, nil
 }
 
-func (s *CommentService) Tree(ctx context.Context, parentID *int64, params domain.PageParams) ([]*domain.CommentNode, error) {
+func (s *CommentService) Tree(ctx context.Context, parentID *int64, params domain.PageParams) (*domain.TreeResult, error) {
 	params, err := normalizePageParams(params)
 	if err != nil {
 		return nil, err
 	}
 
-	cacheKey := s.treeCacheKey(parentID, params)
+	version := s.currentCacheVersion(ctx)
+	cacheKey := s.treeCacheKey(version, parentID, params)
 	if s.cache != nil {
-		if tree, err := s.cache.GetTree(ctx, cacheKey); err == nil && tree != nil {
-			return tree, nil
+		if result, err := s.cache.GetTree(ctx, cacheKey); err == nil && result != nil {
+			return result, nil
 		}
 	}
 
@@ -109,19 +113,37 @@ func (s *CommentService) Tree(ctx context.Context, parentID *int64, params domai
 	tree := buildTree(comments)
 	sortTree(tree, params)
 
+	total := len(tree)
+	hasNext := false
+	if parentID == nil {
+		total, err = s.repo.CountRoots(ctx)
+		if err != nil {
+			return nil, err
+		}
+		hasNext = params.Page*params.Limit < total
+	}
+
+	result := &domain.TreeResult{
+		Items:   tree,
+		Total:   total,
+		Page:    params.Page,
+		Limit:   params.Limit,
+		HasNext: hasNext,
+	}
+
 	if s.cache != nil {
-		if err := s.cache.SetTree(ctx, cacheKey, tree); err != nil {
+		if err := s.cache.SetTree(ctx, cacheKey, result); err != nil {
 			s.logger.Warn("failed to cache comment tree", "error", err)
 		}
 	}
-	return tree, nil
+	return result, nil
 }
 
 func (s *CommentService) Delete(ctx context.Context, id int64) error {
 	if err := s.repo.DeleteSubtree(ctx, id); err != nil {
 		return err
 	}
-	s.invalidateCache()
+	s.invalidateCache(ctx)
 	return nil
 }
 
@@ -139,7 +161,8 @@ func (s *CommentService) Search(ctx context.Context, query string, params domain
 		return nil, err
 	}
 
-	cacheKey := s.searchCacheKey(query, params)
+	version := s.currentCacheVersion(ctx)
+	cacheKey := s.searchCacheKey(version, query, params)
 	if s.cache != nil {
 		if result, err := s.cache.GetSearch(ctx, cacheKey); err == nil && result != nil {
 			return result, nil
@@ -167,17 +190,33 @@ func (s *CommentService) Search(ctx context.Context, query string, params domain
 	return result, nil
 }
 
-func (s *CommentService) invalidateCache() {
+func (s *CommentService) invalidateCache(ctx context.Context) {
+	if s.cache != nil {
+		if err := s.cache.IncrementVersion(ctx); err != nil {
+			s.logger.Warn("failed to increment redis cache version", "error", err)
+		}
+	}
 	s.cacheVersion.Add(1)
 }
 
-func (s *CommentService) treeCacheKey(parentID *int64, params domain.PageParams) string {
+func (s *CommentService) currentCacheVersion(ctx context.Context) uint64 {
+	if s.cache != nil {
+		version, err := s.cache.Version(ctx)
+		if err == nil {
+			return version
+		}
+		s.logger.Warn("failed to get redis cache version", "error", err)
+	}
+	return s.cacheVersion.Load()
+}
+
+func (s *CommentService) treeCacheKey(version uint64, parentID *int64, params domain.PageParams) string {
 	parent := "root"
 	if parentID != nil {
 		parent = strconv.FormatInt(*parentID, 10)
 	}
 	return fmt.Sprintf("comment_tree:v%d:tree:%s:%d:%d:%s:%s",
-		s.cacheVersion.Load(),
+		version,
 		parent,
 		params.Page,
 		params.Limit,
@@ -186,9 +225,9 @@ func (s *CommentService) treeCacheKey(parentID *int64, params domain.PageParams)
 	)
 }
 
-func (s *CommentService) searchCacheKey(query string, params domain.PageParams) string {
+func (s *CommentService) searchCacheKey(version uint64, query string, params domain.PageParams) string {
 	return fmt.Sprintf("comment_tree:v%d:search:%s:%d:%d:%s:%s",
-		s.cacheVersion.Load(),
+		version,
 		query,
 		params.Page,
 		params.Limit,

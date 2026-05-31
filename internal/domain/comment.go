@@ -43,3 +43,11 @@ type SearchResult struct {
 	Page  int
 	Limit int
 }
+
+type TreeResult struct {
+	Items   []*CommentNode
+	Total   int
+	Page    int
+	Limit   int
+	HasNext bool
+}
