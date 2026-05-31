@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "${APP_HTTP_PORT}:${APP_HTTP_PORT}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -12,23 +12,10 @@ services:
         condition: service_started
     volumes:
       - ./web:/app/web:ro
-    environment:
-      APP_NAME: "comment-tree"
-      APP_ENV: "local"
-      APP_HTTP_PORT: "8080"
-      APP_HTTP_READ_HEADER_TIMEOUT: "5s"
-      APP_HTTP_READ_TIMEOUT: "10s"
-      APP_HTTP_WRITE_TIMEOUT: "10s"
-      APP_HTTP_IDLE_TIMEOUT: "60s"
-      APP_HTTP_RESPONSE_TIMEOUT: "5s"
-      APP_HTTP_MAX_BODY_BYTES: "1048576"
-      APP_HTTP_SHUTDOWN_TIMEOUT: "10s"
-      APP_MIGRATION_DIR: "migrations"
-      APP_POSTGRES_DSN: "postgres://commenttree:commenttree@postgres:5432/commenttree?sslmode=disable"
-      APP_REDIS_ADDRESS: "redis:6379"
-      APP_REDIS_TTL_SECONDS: "300"
+    env_file:
+      - .env
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/readyz >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:${APP_HTTP_PORT}/readyz >/dev/null || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -38,15 +25,15 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: commenttree
-      POSTGRES_PASSWORD: commenttree
-      POSTGRES_DB: commenttree
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U commenttree -d commenttree"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -54,7 +41,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT}:6379"
     volumes:
       - redis_data:/data
 

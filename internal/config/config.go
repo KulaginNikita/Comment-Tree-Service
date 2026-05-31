@@ -5,6 +5,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -54,6 +56,8 @@ type LoggerConfig struct {
 }
 
 func Load() (*Config, error) {
+	_ = godotenv.Load(".env")
+
 	c := Config{
 		App: AppConfig{
 			Name: getEnv("APP_NAME", "comment-tree"),
